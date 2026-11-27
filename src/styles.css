@@ -1381,15 +1381,16 @@ a.quick-action:hover { border-color: var(--navy); box-shadow: 0 2px 8px rgba(43,
   .jobs-table th, .jobs-table td { overflow-wrap: anywhere; }
   .jobs-table th.col-grow { width: auto; }
   .jobs-table .jc-job { width: 9%; }
-  .jobs-table .jc-name { width: 25%; }
+  .jobs-table .jc-name { width: 20%; }
   .jobs-table .jc-client { width: 14%; }
   .jobs-table .jc-pm { width: 12%; }
   .jobs-table .jc-status { width: 8%; }
-  .jobs-table .jc-date { width: 8%; }
+  .jobs-table .jc-date { width: 104px; }
   .jobs-table .jc-sum { width: 9%; }
   .jobs-table .jc-vo { width: 4%; }
   .jobs-table .jc-link { width: 7%; }
   .jobs-table td.nowrap { white-space: normal; }
+  .jobs-table th:nth-child(6), .jobs-table th:nth-child(7), .jobs-table td:nth-child(6), .jobs-table td:nth-child(7) { white-space: nowrap; overflow-wrap: normal; }
 }
 /* project checklist on the job overview: full width, closed until opened, items as compact tiles */
 .checklist-card .pane-head { margin-bottom: 0; }
