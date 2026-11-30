@@ -3,8 +3,8 @@
 // delete section, commit and history).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Link, LinkType, ProgrammeTask, Shutdown } from '../../lib/programme'
-import { addDays, finishFor, nextWorkingDay } from '../../lib/programmeEdit'
-import { calendarOf, follows } from '../../lib/programmeLinks'
+import { addDays, calendar, finishFor, nextWorkingDay, weekendsAllowed } from '../../lib/programmeEdit'
+import { calendarOf, follows, withWeekends } from '../../lib/programmeLinks'
 import { CRITICAL_COLOR, lengthOf, nextCopyName, suggestedXmasShutdowns, type Working } from '../../lib/programmeOps'
 
 const utc = (iso: string) => new Date(`${iso}T00:00:00Z`)
@@ -53,7 +53,7 @@ export function TaskModal({
   onDelete: () => void
   onDuplicate: () => void
 }) {
-  const sd = w.programme.shutdowns ?? []
+  const sd = calendar(w.programme)
   const [t, setT] = useState<ProgrammeTask>(task)
   const [days, setDays] = useState(String(task.milestone ? 5 : lengthOf(task, sd)))
   const [sections, setSections] = useState((w.programme.sections ?? []).map((s) => s.name))
@@ -64,7 +64,7 @@ export function TaskModal({
   const setLink = (i: number, p: Partial<Link>) => setT({ ...t, predecessors: links.map((l, k) => (k === i ? { ...l, ...p } : l)) })
   const save = () => {
     if (!t.name.trim()) return alert('Please enter a task name.')
-    const start = t.skeleton ? t.start_date : nextWorkingDay(t.start_date, sd)
+    const start = t.skeleton ? t.start_date : nextWorkingDay(t.start_date, withWeekends(t, sd))
     const n = Math.max(1, parseInt(days) || 1)
     onSave({ ...t, name: t.name.trim(), contractor: t.contractor?.trim() || null, start_date: start, finish_date: t.milestone ? start : finishFor(start, n, calendarOf(t, sd)) })
   }
@@ -210,6 +210,12 @@ export function TaskModal({
         <input type="checkbox" id="tl-sk" checked={!!t.skeleton} onChange={(e) => setT({ ...t, skeleton: e.target.checked })} />
         <label htmlFor="tl-sk">Skeleton crew: keeps working through shutdown periods (e.g. Christmas)</label>
       </div>
+      {weekendsAllowed(sd) && (
+        <div className="tl-field tl-check">
+          <input type="checkbox" id="tl-wk" checked={!!t.weekend} onChange={(e) => setT({ ...t, weekend: e.target.checked })} />
+          <label htmlFor="tl-wk">Works weekends: Saturdays and Sundays count as working days for this task, so it can start, run and finish on them</label>
+        </div>
+      )}
       <div className="tl-field">
         <label>RAG status</label>
         <div className="tl-seg-radio">

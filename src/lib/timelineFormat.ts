@@ -3,7 +3,8 @@
 // and P6 export, "what changed" between revisions) and for the .json download, so a file saved
 // here opens in Timeline and the other way round. Timeline task IDs are the app's activity codes.
 import type { ParsedProgramme, ProgrammeTask, SavedProgramme, Shutdown } from './programme'
-import { duration, finishFor } from './programmeEdit'
+import { calendar, duration, finishFor } from './programmeEdit'
+import { calendarOf } from './programmeLinks'
 
 export type Rag = 'green' | 'amber' | 'red'
 export interface TLLink {
@@ -25,6 +26,7 @@ export interface TLTask {
   prereqNote: string
   predecessors: TLLink[]
   skeleton: boolean // works through shutdowns
+  weekend?: boolean // works Saturdays and Sundays too (with weekend working on)
   baselineStart: string | null
   baselineDuration: number | null
   groupId: string | null
@@ -48,6 +50,7 @@ export interface TLState {
   projectStart: string | null
   weekStart: string | null // the Monday-or-any date Wk 1 starts; null = worked out
   shutdowns: TLShutdown[]
+  weekendWorking?: boolean // the programme allows weekend working
   trades: { name: string; color: string }[]
   tasks: TLTask[] // same-section tasks together, in programme order
   groups: TLGroup[] // sections in order
@@ -77,6 +80,7 @@ export function sectionOrder(programme: Pick<SavedProgramme, 'sections'> | null,
 export function fromTimeline(d: Partial<TLState>): ParsedProgramme {
   const day = (s: unknown) => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null)
   const shutdowns: Shutdown[] = (d.shutdowns ?? []).filter((x) => day(x.start) && day(x.end)).map((x) => ({ name: x.name || 'Shutdown', start: day(x.start)!, end: day(x.end)! }))
+  const cal = calendar({ shutdowns, weekend_working: !!d.weekendWorking })
   const groups = new Map((d.groups ?? []).map((g) => [String(g.id), g]))
   const tasks: ProgrammeTask[] = (d.tasks ?? [])
     .filter((t) => day(t.start))
@@ -90,13 +94,14 @@ export function fromTimeline(d: Partial<TLState>): ParsedProgramme {
         trade: t.trade || null,
         contractor: t.contractor || null,
         start_date: start,
-        finish_date: t.milestone ? start : finishFor(start, days, t.skeleton ? [] : shutdowns),
+        finish_date: t.milestone ? start : finishFor(start, days, calendarOf({ skeleton: !!t.skeleton, weekend: !!t.weekend }, cal)),
         milestone: !!t.milestone,
         progress: Math.round(Number(t.progress ?? 0)) || 0,
         rag: t.rag === 'amber' || t.rag === 'red' ? t.rag : 'green',
         prereq_confirmed: !!t.prereqConfirmed,
         prereq_note: t.prereqNote || null,
         skeleton: !!t.skeleton,
+        weekend: !!t.weekend,
         baseline_start: day(t.baselineStart),
         baseline_duration: t.baselineDuration != null ? Math.round(Number(t.baselineDuration)) : null,
         critical: !!t.critical,
@@ -118,6 +123,7 @@ export function fromTimeline(d: Partial<TLState>): ParsedProgramme {
     tasks,
     trades: (d.trades ?? []).filter((t) => t.name && /^#[0-9a-f]{6}$/i.test(t.color)).map((t) => ({ name: t.name, color: t.color })),
     shutdowns,
+    weekend_working: !!d.weekendWorking,
     sections: (d.groups ?? []).map((g) => ({ name: g.name, collapsed: !!g.collapsed })),
     project_start: day(d.projectStart),
     week_start: day(d.weekStart),
@@ -139,6 +145,7 @@ export function toTimeline(programme: SavedProgramme, tasks: ProgrammeTask[]): T
     projectStart: programme.project_start ?? null,
     weekStart: programme.week_start ?? null,
     shutdowns: shutdowns.map((s, i) => ({ id: `s${i + 1}`, ...s })),
+    weekendWorking: !!programme.weekend_working,
     trades: programme.trades ?? [],
     groups,
     tasks: ordered.map((t) => ({
@@ -147,7 +154,7 @@ export function toTimeline(programme: SavedProgramme, tasks: ProgrammeTask[]): T
       trade: t.trade ?? '',
       contractor: t.contractor ?? '',
       start: t.start_date,
-      duration: t.milestone ? 1 : duration(t, t.skeleton ? [] : shutdowns),
+      duration: t.milestone ? 1 : duration(t, calendarOf(t, calendar(programme))),
       milestone: t.milestone,
       progress: t.progress ?? 0,
       rag: t.rag ?? 'green',
@@ -155,6 +162,7 @@ export function toTimeline(programme: SavedProgramme, tasks: ProgrammeTask[]): T
       prereqNote: t.prereq_note ?? '',
       predecessors: (t.predecessors ?? []).map((l) => ({ id: l.code, type: l.type, lag: l.lag })),
       skeleton: !!t.skeleton,
+      weekend: !!t.weekend,
       baselineStart: t.baseline_start ?? null,
       baselineDuration: t.baseline_duration ?? null,
       groupId: groupOf(t.section),

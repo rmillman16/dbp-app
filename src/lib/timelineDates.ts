@@ -7,6 +7,7 @@ import type { TLGroup, TLShutdown, TLState, TLTask } from './timelineFormat'
 /** anything with Timeline's shutdown calendar: a TLState, or just { shutdowns } */
 export interface TLCalendar {
   shutdowns?: TLShutdown[] | null
+  weekendWorking?: boolean // the programme allows weekend working; a task ticked `weekend` then works Saturdays and Sundays
 }
 
 // ── DATE HELPERS ──────────────────────────────────────────────────────────
@@ -39,17 +40,17 @@ export function isShutdown(cal: TLCalendar, d: Date) {
   const s = toISO(d)
   return (cal.shutdowns || []).some((p) => p.start && p.end && s >= p.start && s <= p.end)
 }
-export function isNonWorking(cal: TLCalendar, d: Date, through?: boolean) {
-  return isWeekend(d) || (!through && isShutdown(cal, d))
+export function isNonWorking(cal: TLCalendar, d: Date, through?: boolean, weekends?: boolean) {
+  return (isWeekend(d) && !(weekends && cal.weekendWorking)) || (!through && isShutdown(cal, d))
 }
 /** the date of the Nth working day, counting startDate as day 1 */
-export function addWorkingDays(cal: TLCalendar, startDate: Date, workingDays: number | null | undefined, through?: boolean) {
+export function addWorkingDays(cal: TLCalendar, startDate: Date, workingDays: number | null | undefined, through?: boolean, weekends?: boolean) {
   let d = new Date(startDate)
   let count = 1
   const n = Math.max(1, workingDays || 1)
   while (count < n) {
     d = addDays(d, 1)
-    if (!isNonWorking(cal, d, through)) count++
+    if (!isNonWorking(cal, d, through, weekends)) count++
   }
   return d
 }
@@ -70,8 +71,8 @@ export function workingDaysBetween(cal: TLCalendar, from: Date, to: Date) {
   for (let d = addDays(from, 1); d <= to; d = addDays(d, 1)) if (!isNonWorking(cal, d)) n++
   return n
 }
-export type TLDated = Pick<TLTask, 'start' | 'duration' | 'milestone' | 'skeleton'>
-export const taskEndDate = (cal: TLCalendar, t: TLDated) => addWorkingDays(cal, fromISO(t.start), t.milestone ? 1 : t.duration, !!t.skeleton)
+export type TLDated = Pick<TLTask, 'start' | 'duration' | 'milestone' | 'skeleton'> & { weekend?: boolean }
+export const taskEndDate = (cal: TLCalendar, t: TLDated) => addWorkingDays(cal, fromISO(t.start), t.milestone ? 1 : t.duration, !!t.skeleton, !!t.weekend)
 
 // ── TRADE COLOURS ─────────────────────────────────────────────────────────
 // du Boulay brand palette: new trades take the next colour in turn (Timeline's getTrade).

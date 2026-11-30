@@ -9,7 +9,7 @@
 // Links are by activity code, so they survive a new revision. Kept free of the database so it can
 // be tested on its own.
 import type { Link, LinkType, ProgrammeTask, Shutdown } from './programme'
-import { addDays, duration, finishFor, isWorkingDay, nextWorkingDay } from './programmeEdit'
+import { addDays, duration, finishFor, isMarker, isWorkingDay, nextWorkingDay, WEEKENDS, weekendsAllowed } from './programmeEdit'
 
 export const LINK_TYPES: { type: LinkType; label: string; short: string }[] = [
   { type: 'FS', label: 'Starts after it finishes (finish to start)', short: 'after it finishes' },
@@ -41,7 +41,12 @@ export function workingDaysBetween(a: string, b: string, shutdowns: Shutdown[] =
 
 // a task's length for the links: a milestone counts as one day, as in Timeline
 // a skeleton crew works through shutdowns, so its own length counts them (Timeline: taskEndDate)
-export const calendarOf = (t: Pick<ProgrammeTask, 'skeleton'>, shutdowns: Shutdown[]) => (t.skeleton ? [] : shutdowns)
+// the calendar a task works to: with weekend working on, a task that works weekends counts Saturdays and Sundays
+export const withWeekends = (t: Pick<ProgrammeTask, 'weekend'>, shutdowns: Shutdown[]): Shutdown[] => {
+  const base = shutdowns.filter((x) => !isMarker(x))
+  return t.weekend && weekendsAllowed(shutdowns) ? [...base, { name: WEEKENDS, start: '', end: '' }] : base
+}
+export const calendarOf = (t: Pick<ProgrammeTask, 'skeleton' | 'weekend'>, shutdowns: Shutdown[]) => withWeekends(t, t.skeleton ? shutdowns.filter(isMarker) : shutdowns)
 const length = (t: ProgrammeTask, shutdowns: Shutdown[]) => (t.milestone ? 1 : duration(t, calendarOf(t, shutdowns)))
 
 // where one link would put the task's start
@@ -69,7 +74,7 @@ export function reschedule(tasks: ProgrammeTask[], edited: string[], shutdowns: 
     for (const l of t.predecessors ?? []) {
       const p = byCode.get(l.code)
       if (!p || l.code === code) continue
-      const s = impliedStart(l, p, days.get(code)!, shutdowns)
+      const s = impliedStart(l, p, days.get(code)!, withWeekends(t, shutdowns))
       if (s > latest) latest = s
     }
     if (!latest) return false

@@ -1,5 +1,5 @@
 // Dates for editing a programme in the app (the Programme tab, 21 Nov). Kept free of the database
-// so it can be tested on its own. Durations are working days: Monday to Friday, less the
+// so it can be tested on its own. Durations are working days: Monday to Friday (or every day, with weekend working on), less the
 // programme's shutdowns (e.g. Christmas), as DBP Timeline counts them.
 import type { ProgrammeTask, Shutdown } from './programme'
 
@@ -12,9 +12,23 @@ export const addDays = (s: string, n: number) => {
 }
 export const daysBetween = (a: string, b: string) => Math.round((toDate(b).getTime() - toDate(a).getTime()) / 86400000)
 
+// Weekend working (script 106). Every date calculation takes the programme's shutdown list as its calendar, so
+// "weekends are working days" travels in that list as a marker entry; `calendar()` adds it. The marker never
+// covers a date, so it is harmless anywhere the list is only read as shutdowns.
+// WEEKENDS_ON: the programme allows weekend working (the master switch). WEEKENDS: Saturday and Sunday count as working
+// days in this list; a task's calendar gets it only when the master switch is on and the task works weekends.
+export const WEEKENDS = '__weekends__'
+export const WEEKENDS_ON = '__weekends_on__'
+export const weekendsWorking = (shutdowns: Shutdown[] = []) => shutdowns.some((x) => x.name === WEEKENDS)
+export const weekendsAllowed = (shutdowns: Shutdown[] = []) => shutdowns.some((x) => x.name === WEEKENDS_ON)
+export const isMarker = (x: Shutdown) => x.name === WEEKENDS || x.name === WEEKENDS_ON
+export const calendar = (p: { shutdowns?: Shutdown[] | null; weekend_working?: boolean | null }): Shutdown[] => {
+  const list = p.shutdowns ?? []
+  return p.weekend_working ? [...list, { name: WEEKENDS_ON, start: '', end: '' }] : list
+}
 export function isWorkingDay(s: string, shutdowns: Shutdown[] = []) {
   const wd = toDate(s).getUTCDay()
-  return wd !== 0 && wd !== 6 && !shutdowns.some((x) => s >= x.start && s <= x.end)
+  return (weekendsWorking(shutdowns) || (wd !== 0 && wd !== 6)) && !shutdowns.some((x) => !isMarker(x) && s >= x.start && s <= x.end)
 }
 // the day itself if it's a working day, else the next one
 export function nextWorkingDay(s: string, shutdowns: Shutdown[] = []) {

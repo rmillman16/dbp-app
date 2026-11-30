@@ -334,6 +334,7 @@ Based on 2611 Micro by the Fix, Application 2 R2 (30.10.2026) — the current st
 - **The chart:**
   - Sections in the programme's order, their tasks under them, with codes and names in a column that stays put while the chart scrolls sideways. Month and week-commencing headings stay at the top.
   - Bars are coloured by trade; milestones are ◆. Weekends are shaded, shutdowns are hatched, and a red line marks today.
+  - **Weekend working** (30 Nov, script 106): Tools › Weekend working is a master switch on the programme, off by default. With it on, a task ticked **Works weekends** counts Saturdays and Sundays as working days (it can start, run and finish on them; its length is still in working days). Every other task stays Monday to Friday. Turning the switch off puts everything back to Monday to Friday; each task keeps its tick for when it is turned on again. Until script 106 is run the switch is greyed out.
   - Zoom: days, weeks or months. The chart scrolls inside its own box, so it works on a phone (narrower name column) and a tablet as well as a laptop.
 - **Editing:**
   - Drag a bar to move it. It keeps its length in working days and lands on a working day.

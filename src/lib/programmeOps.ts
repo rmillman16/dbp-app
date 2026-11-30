@@ -8,8 +8,8 @@
 // tasks with no section first (as in Timeline), sections in programme.sections' order (which keeps
 // empty ones). Durations are working days; links are by activity code.
 import { newTaskId, type Link, type ProgrammeTask, type SavedProgramme, type Shutdown, type Trade } from './programme'
-import { addDays, duration, finishFor, isWorkingDay, nextCode, nextWorkingDay } from './programmeEdit'
-import { calendarOf, follows, recalendar, reschedule, shiftWorking, workingDaysBetween } from './programmeLinks'
+import { addDays, calendar, duration, finishFor, isWorkingDay, nextCode, nextWorkingDay } from './programmeEdit'
+import { calendarOf, follows, recalendar, reschedule, shiftWorking, withWeekends, workingDaysBetween } from './programmeLinks'
 
 export interface Working {
   programme: SavedProgramme
@@ -19,7 +19,8 @@ type Dates = Pick<ProgrammeTask, 'start_date' | 'finish_date'>
 
 const clone = (w: Working): Working => structuredClone(w)
 const todayIso = () => new Date().toISOString().slice(0, 10)
-const sd = (w: Working): Shutdown[] => w.programme.shutdowns ?? []
+// the programme's calendar: its shutdowns, and whether weekend working is allowed (programmeEdit.calendar)
+const sd = (w: Working): Shutdown[] => calendar(w.programme)
 export const lengthOf = (t: ProgrammeTask, shutdowns: Shutdown[]) => (t.milestone ? 1 : duration(t, calendarOf(t, shutdowns)))
 const withDates = (t: ProgrammeTask, d?: Dates) => (d ? Object.assign(t, d) : t)
 
@@ -96,7 +97,7 @@ export function tradeColorOf(w: Working, name: string | null) {
   return trades.find((t) => t.name === name)?.color ?? BRAND_TRADE_PALETTE[trades.length % BRAND_TRADE_PALETTE.length]
 }
 function newTask(w: Working, fields: Partial<ProgrammeTask> & Pick<ProgrammeTask, 'name' | 'start_date'>): ProgrammeTask {
-  const start = fields.skeleton ? fields.start_date : nextWorkingDay(fields.start_date, sd(w))
+  const start = fields.skeleton ? fields.start_date : nextWorkingDay(fields.start_date, withWeekends(fields, sd(w)))
   return {
     id: newTaskId(),
     code: nextCode(w.tasks),
@@ -156,7 +157,7 @@ export function saveTask(w0: Working, t: ProgrammeTask) {
   const i = w.tasks.findIndex((x) => x.id === t.id)
   const fixed = { ...t, predecessors: (t.predecessors ?? []).filter((l) => l.code !== t.code) }
   if (!fixed.skeleton) {
-    fixed.start_date = nextWorkingDay(fixed.start_date, sd(w))
+    fixed.start_date = nextWorkingDay(fixed.start_date, withWeekends(fixed, sd(w)))
     if (!fixed.milestone && fixed.finish_date < fixed.start_date) fixed.finish_date = fixed.start_date
   }
   if (fixed.milestone) fixed.finish_date = fixed.start_date
@@ -200,9 +201,9 @@ export function setStart(w0: Working, code: string, iso: string) {
   const w = clone(w0)
   const t = findTask(w, code)
   if (!t) return w0
-  const start = t.skeleton ? iso : nextWorkingDay(iso, sd(w))
+  const start = t.skeleton ? iso : nextWorkingDay(iso, withWeekends(t, sd(w)))
   if (t.predecessors?.length) {
-    const n = workingDaysBetween(t.start_date, start, sd(w))
+    const n = workingDaysBetween(t.start_date, start, withWeekends(t, sd(w)))
     t.predecessors = t.predecessors.map((l) => ({ ...l, lag: (l.lag || 0) + n }))
   }
   const days = lengthOf(t, sd(w))
@@ -463,8 +464,8 @@ export function duplicateSection(w0: Working, name: string, o: { copies: number;
       w.tasks.push(copy) // so the next code counts on
       codes.set(t.code, copy.code)
       const days = lengthOf(t, sd(w))
-      copy.start_date = shiftWorking(t.start_date, k, sd(w))
-      if (!t.skeleton) copy.start_date = nextWorkingDay(copy.start_date, sd(w))
+      copy.start_date = shiftWorking(t.start_date, k, withWeekends(t, sd(w)))
+      if (!t.skeleton) copy.start_date = nextWorkingDay(copy.start_date, withWeekends(t, sd(w)))
       copy.finish_date = t.milestone ? copy.start_date : finishFor(copy.start_date, days, calendarOf(t, sd(w)))
       return copy
     })
@@ -492,7 +493,7 @@ export function shiftProgramme(w0: Working, days: number) {
     if (t.predecessors?.length) continue
     const len = lengthOf(t, sd(w))
     t.start_date = addDays(t.start_date, days)
-    if (!t.skeleton) t.start_date = nextWorkingDay(t.start_date, sd(w))
+    if (!t.skeleton) t.start_date = nextWorkingDay(t.start_date, withWeekends(t, sd(w)))
     t.finish_date = t.milestone ? t.start_date : finishFor(t.start_date, len, calendarOf(t, sd(w)))
   }
   if (w.programme.project_start) w.programme.project_start = addDays(w.programme.project_start, days)
@@ -508,7 +509,7 @@ export function shiftSection(w0: Working, name: string | null, days: number) {
   for (const t of w.tasks.filter(inScope)) {
     if (!t.predecessors?.length) {
       const len = lengthOf(t, sd(w))
-      t.start_date = shiftWorking(t.start_date, days, sd(w))
+      t.start_date = shiftWorking(t.start_date, days, withWeekends(t, sd(w)))
       t.finish_date = t.milestone ? t.start_date : finishFor(t.start_date, len, calendarOf(t, sd(w)))
     } else
       t.predecessors = t.predecessors.map((l) => {
@@ -526,6 +527,24 @@ export function setShutdowns(w0: Working, list: Shutdown[]) {
   const before = sd(w)
   w.programme.shutdowns = [...list].sort((a, b) => a.start.localeCompare(b.start))
   return rescheduleAll(w, before)
+}
+// the master switch: with weekend working on, tasks marked as working weekends count Saturdays and Sundays. Tasks keep
+// their working-day lengths, so the schedule rolls over the change (as for shutdowns)
+export function setWeekendWorking(w0: Working, on: boolean) {
+  const w = clone(w0)
+  const before = sd(w)
+  w.programme.weekend_working = on
+  return rescheduleAll(w, before)
+}
+// one task marked as working (or not working) Saturdays and Sundays: it keeps its length in working days
+export function setTaskWeekend(w0: Working, code: string, on: boolean) {
+  const w = clone(w0)
+  const t = findTask(w, code)
+  if (!t || !!t.weekend === on) return w0
+  const len = lengthOf(t, sd(w))
+  t.weekend = on
+  t.finish_date = t.milestone ? t.start_date : finishFor(t.start_date, len, calendarOf(t, sd(w)))
+  return settle(w, [code])
 }
 // suggestedXmasShutdowns: each Christmas inside the programme with no shutdown yet; two weeks from the
 // Monday of Christmas Eve's week

@@ -36,6 +36,7 @@ export interface ProgrammeTask {
   baseline_start?: string | null
   baseline_duration?: number | null // working days
   critical?: boolean // marked as on the critical path (script 028), as well as those the links make critical
+  weekend?: boolean // works Saturdays and Sundays too, when the programme allows weekend working (script 106)
 }
 
 // a link to a task this one follows, by its activity code: finish to start, start to start or
@@ -69,6 +70,7 @@ export interface ParsedProgramme {
   project_start?: string | null
   week_start?: string | null
   client_logo?: string | null
+  weekend_working?: boolean // the master switch: tasks marked as working weekends may (script 106)
 }
 
 // a section in the programme's order; kept on the programme so an empty one stays (script 026)
@@ -94,6 +96,7 @@ export interface SavedProgramme {
   client_logo?: string | null // data URL
   contract_rev?: number | null // the original (contract) programme: a committed revision's number (script 027)
   sections?: Section[]
+  weekend_working?: boolean // the master switch for weekend working (script 106)
 }
 
 const day = (s: string | undefined) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null)
@@ -314,13 +317,19 @@ export const has026 = (p: SavedProgramme | null) => !!p && 'sections' in p
 export const has027 = (p: SavedProgramme | null) => !!p && 'contract_rev' in p
 // script 028 (a task marked critical): until it's run, saving leaves the column out (found on the first save)
 let has028 = true
+// script 106 (a task works weekends): the same, for its column
+let has106Tasks = true
+export const has106 = (p: SavedProgramme | null) => !!p && 'weekend_working' in p
 async function withCritical(write: () => Promise<void>) {
-  try {
-    await write()
-  } catch (e) {
-    if (!has028 || !/critical/.test((e as Error).message)) throw e
-    has028 = false
-    await write()
+  for (let tries = 0; ; tries++) {
+    try {
+      return await write()
+    } catch (e) {
+      const m = (e as Error).message
+      if (tries < 2 && has028 && /critical/.test(m)) has028 = false
+      else if (tries < 2 && has106Tasks && /weekend/.test(m)) has106Tasks = false
+      else throw e
+    }
   }
 }
 function taskRow(t: ProgrammeTask, programmeId: string, with026: boolean) {
@@ -338,6 +347,7 @@ function taskRow(t: ProgrammeTask, programmeId: string, with026: boolean) {
     row.baseline_duration = t.baseline_duration ?? null
     if (has028) row.critical = !!t.critical
   }
+  if (has106Tasks) row.weekend = !!t.weekend
   return row
 }
 const SETTINGS = ['project_name', 'start_date', 'finish_date', 'trades', 'shutdowns'] as const
@@ -358,6 +368,7 @@ export async function saveProgramme(owner: string | Owner, p: ParsedProgramme, f
     trades: p.trades ?? [],
     shutdowns: p.shutdowns ?? [],
   }
+  if (existing && has106(existing) && p.weekend_working !== undefined) fields.weekend_working = !!p.weekend_working
   if (with026) Object.assign(fields, { sections: p.sections ?? [], project_start: p.project_start ?? null, week_start: p.week_start ?? null, client_logo: p.client_logo ?? null })
   let id: string
   if (existing) {
@@ -403,7 +414,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
 export async function syncProgramme(before: { programme: SavedProgramme; tasks: ProgrammeTask[] }, after: { programme: SavedProgramme; tasks: ProgrammeTask[] }) {
   const id = after.programme.id
   const with026 = has026(before.programme)
-  const keys = [...TASK_COLUMNS, ...COLUMNS_025, ...(with026 ? COLUMNS_026 : []), ...(with026 ? (['critical'] as const) : [])]
+  const keys = [...TASK_COLUMNS, ...COLUMNS_025, ...(with026 ? COLUMNS_026 : []), ...(with026 ? (['critical'] as const) : []), ...(has106(before.programme) ? (['weekend'] as const) : [])]
   const old = new Map(before.tasks.map((t) => [t.id, t]))
   const now = new Set(after.tasks.map((t) => t.id))
   const gone = before.tasks.filter((t) => t.id && !now.has(t.id)).map((t) => t.id!)
@@ -430,8 +441,8 @@ export async function syncProgramme(before: { programme: SavedProgramme; tasks: 
         await ok(supabase.from('programme_tasks').upsert(changed.slice(i, i + 500).map((t) => ({ id: t.id, ...taskRow(t, id, with026) }))))
     })
   const settings: Record<string, unknown> = {}
-  for (const k of [...SETTINGS, ...(with026 ? SETTINGS_026 : []), ...(has027(before.programme) ? (['contract_rev'] as const) : [])])
-    if (!same(before.programme[k], after.programme[k])) settings[k] = after.programme[k] ?? (k === 'trades' || k === 'shutdowns' || k === 'sections' ? [] : null)
+  for (const k of [...SETTINGS, ...(with026 ? SETTINGS_026 : []), ...(has027(before.programme) ? (['contract_rev'] as const) : []), ...(has106(before.programme) ? (['weekend_working'] as const) : [])])
+    if (!same(before.programme[k], after.programme[k])) settings[k] = after.programme[k] ?? (k === 'trades' || k === 'shutdowns' || k === 'sections' ? [] : k === 'weekend_working' ? false : null)
   if (Object.keys(settings).length) await ok(supabase.from('programmes').update(settings).eq('id', id))
 }
 export { newId as newTaskId }

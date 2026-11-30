@@ -12,6 +12,7 @@ import { saveError } from '../../lib/offline'
 import {
   has026,
   has027,
+  has106,
   issueRevision,
   listProgrammes,
   listRevisions,
@@ -29,7 +30,7 @@ import {
   type ProgrammeTask,
 } from '../../lib/programme'
 import { calendarOf, criticalPath } from '../../lib/programmeLinks'
-import { finishFor } from '../../lib/programmeEdit'
+import { calendar, finishFor } from '../../lib/programmeEdit'
 import {
   DEFAULT_TRADES,
   addTrade,
@@ -50,6 +51,7 @@ import {
   saveTask,
   setSetting,
   setShutdowns,
+  setWeekendWorking,
   setStart,
   setTradeColor,
   shiftProgramme,
@@ -311,10 +313,11 @@ export default function ProgrammeEditor({
     )
   }, [contractRev, programmeId])
   const sd = w?.programme.shutdowns ?? []
+  const cal = w ? calendar(w.programme) : sd
   // the critical path: worked out from the links, plus any task ticked as critical (script 028)
   const critical = useMemo(() => {
     if (!w) return new Set<string>()
-    const set = criticalPath(w.tasks, sd)
+    const set = criticalPath(w.tasks, cal)
     for (const t of w.tasks) if (t.critical) set.add(t.code)
     return set
   }, [w]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -662,6 +665,17 @@ export default function ProgrammeEditor({
             <div className="tl-menu-item" onClick={() => setPop('shutdown')} title="Block out Christmas (or any other) shutdown period">
               Shutdown{sd.length ? ` (${sd.length})` : ''}… {suggestedXmas(w) && <span className="tl-attn" />}
             </div>
+            <div
+              className={`tl-menu-item ${has106(programme) ? '' : 'disabled'}`}
+              onClick={() => has106(programme) && (setPop(null), apply(setWeekendWorking(w, !programme.weekend_working), programme.weekend_working ? 'weekend working off' : 'weekend working on'))}
+              title={
+                has106(programme)
+                  ? 'Master switch. On: tasks ticked "Works weekends" can start, run and finish on Saturdays and Sundays. Off: everything is Monday to Friday.'
+                  : 'Needs script 106 run in Supabase first (supabase/README.md)'
+              }
+            >
+              Weekend working: <b>{programme.weekend_working ? 'On' : 'Off'}</b>
+            </div>
             <div className="tl-menu-item" onClick={() => setPop('shift')} title="Move the whole programme, or one section, forward or back">
               Shift…
             </div>
@@ -949,8 +963,8 @@ export default function ProgrammeEditor({
             const before = findTask(w, t.code)
             if (!modal.isNew && before && before.predecessors?.length && t.start_date !== before.start_date) {
               // a linked task given a new start: kept by adding to its links' lag (its new length too)
-              const days = lengthOf(t, sd)
-              next = saveTask(next, { ...t, start_date: before.start_date, finish_date: t.milestone ? before.start_date : finishFor(before.start_date, days, calendarOf(t, sd)) })
+              const days = lengthOf(t, cal)
+              next = saveTask(next, { ...t, start_date: before.start_date, finish_date: t.milestone ? before.start_date : finishFor(before.start_date, days, calendarOf(t, cal)) })
               next = setStart(next, t.code, t.start_date)
             } else next = saveTask(next, t)
             apply(next, modal.isNew ? `add ${t.name}` : `edit ${t.name}`)

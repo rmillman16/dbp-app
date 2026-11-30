@@ -299,6 +299,7 @@ export default function ProgrammeHelp() {
                 <Row k={<b>Milestone</b>}>A single date, shown as a diamond.</Row>
                 <Row k={<b>Critical path</b>}>Tick to always show the task as critical (red, and in the critical path view and print), as well as any the links make critical.</Row>
                 <Row k={<b>Skeleton crew</b>}>Keeps working through shutdowns (e.g. security, a weekend pour).</Row>
+                <Row k={<b>Works weekends</b>}>Shown once Tools › Weekend working is on. Saturdays and Sundays count as working days for this task.</Row>
                 <Row k={<b>RAG status</b>}>
                   Your own judgement of the task, set by hand at progress meetings: green on track, amber at risk, red off track (e.g. waiting on drawings, a subbie behind). It
                   doesn't move any dates; it flags the tasks to talk about. A small dot on the bar; only amber and red show on the print.
@@ -395,6 +396,10 @@ export default function ProgrammeHelp() {
             <h2>Dates & working days</h2>
             <ul>
               <li>Durations are working days: Monday to Friday, less shutdowns.</li>
+              <li>
+                Weekend working: Tools › Weekend working is the master switch (off by default). With it on, a task ticked <b>Works weekends</b> counts Saturdays and Sundays as working days, so it can start, run and finish on them. Every
+                other task stays Monday to Friday. Turning it off puts everything back to Monday to Friday.
+              </li>
               <li>Typing dates: 4/1, 4/1/27 and 4/1/2027 all work (day/month). Without a year, Start decides it.</li>
               <li>Week numbers run along the top (Wk 1, Wk 2…); weeks before Wk 1 count down (Wk -3, -2, -1).</li>
               <li>The programme's own start and finish follow its tasks.</li>

@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ProgrammeTask } from '../../lib/programme'
 import { finishSlip, type Comparison } from '../../lib/programmeCompare'
-import { addDays, daysBetween } from '../../lib/programmeEdit'
+import { addDays, calendar, daysBetween, weekendsAllowed } from '../../lib/programmeEdit'
 import { calendarOf } from '../../lib/programmeLinks'
 import {
   CRITICAL_COLOR,
@@ -107,6 +107,7 @@ export default function ProgrammeChart({
   slipBase?: Comparison | null // the original programme, for the Slip column when nothing's overlaid
 }) {
   const sd = w.programme.shutdowns ?? []
+  const cal = calendar(w.programme)
   const today = new Date().toISOString().slice(0, 10)
   const items = useMemo(() => renderList(w, contractor), [w, contractor])
   const visibleTasks = items.flatMap((i) => (i.kind === 'task' ? [i.t] : i.tasks))
@@ -180,7 +181,7 @@ export default function ProgrammeChart({
     if (!drag || drag.code !== t.code) return t
     const n = Math.round(drag.dx / dayW)
     if (drag.mode === 'move') {
-      const len = lengthOf(t, sd)
+      const len = lengthOf(t, cal)
       const s = addDays(t.start_date, n)
       return { ...t, start_date: s, finish_date: t.milestone ? s : addDays(s, daysBetween(t.start_date, t.finish_date)), ...(len ? {} : {}) }
     }
@@ -252,7 +253,7 @@ export default function ProgrammeChart({
       if (iso && iso !== t.start_date) onApply(setStart(w, t.code, iso), `change ${t.name}'s start`)
     } else {
       const n = Math.max(1, parseInt(cell.value) || 0)
-      if (n && n !== lengthOf(t, sd)) onApply(setDuration(w, t.code, n), `change ${t.name}'s days`)
+      if (n && n !== lengthOf(t, cal)) onApply(setDuration(w, t.code, n), `change ${t.name}'s days`)
     }
   }
 
@@ -506,7 +507,7 @@ export default function ProgrammeChart({
           const barTop = compare ? 4 : (ROW - BAR) / 2
           const barH = compare ? 14 : BAR
           const midY = barTop + barH / 2
-          const len = lengthOf(it.t, sd)
+          const len = lengthOf(it.t, cal)
           const side = (BAR * MILESTONE_SCALE) / 1.4142
           const labelInside = !t.milestone && bw > t.name.length * 6 + 16
           return (
@@ -638,7 +639,7 @@ export default function ProgrammeChart({
                     className={`tl-bar ${isCrit ? 'is-critical' : ''}`}
                     style={{ left: bx, width: bw, top: barTop, height: barH, background: color }}
                     onPointerDown={(e) => startDrag(e, t.code, 'move')}
-                    title={`${t.name}: ${fmtShort(t.start_date)} – ${fmtShort(t.finish_date)}, ${lengthOf(t, sd)} working days${t.skeleton ? ' (skeleton crew)' : ''}`}
+                    title={`${t.name}: ${fmtShort(t.start_date)} – ${fmtShort(t.finish_date)}, ${lengthOf(t, cal)} working days${t.skeleton ? ' (skeleton crew)' : ''}${t.weekend && weekendsAllowed(cal) ? ' (works weekends)' : ''}`}
                   >
                     {(t.progress ?? 0) > 0 && <div className="tl-progress" style={{ width: `${Math.min(100, t.progress ?? 0)}%` }} />}
                     {labelInside && (
