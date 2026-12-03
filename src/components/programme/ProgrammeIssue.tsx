@@ -5,8 +5,32 @@ import { useMemo, useState } from 'react'
 import { ukDate } from '../../lib/format'
 import { issueTitle, issueView, programmeSpan, shortenFactor, shortenPreview, type IssueKind } from '../../lib/programmeViews'
 import { buildMSProjectXML, buildXER, downloadFile, exportFileName } from '../../lib/timelineExport'
-import { printProgramme } from '../../lib/timelinePrint'
+import { PAPER_SIZES, getPaper, printProgramme, setPaper, type PaperSize } from '../../lib/timelinePrint'
 import type { TLState } from '../../lib/timelineFormat'
+
+/** the sheet size to print on; remembered on this device. The pages are scaled to fill it. */
+export function PaperPicker() {
+  const [paper, set] = useState<PaperSize>(getPaper)
+  return (
+    <label className="tl-legend-item" style={{ gap: 6 }}>
+      Paper
+      <select
+        value={paper}
+        onChange={(e) => {
+          setPaper(e.target.value as PaperSize)
+          set(e.target.value as PaperSize)
+        }}
+        aria-label="Paper size"
+      >
+        {(Object.keys(PAPER_SIZES) as PaperSize[]).map((p) => (
+          <option key={p} value={p}>
+            {p} landscape
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
 
 export default function IssueMenu({
   kind,
@@ -110,6 +134,7 @@ export default function IssueMenu({
           </div>
         </>
       )}
+      <PaperPicker />
       <label className="tl-legend-item">
         <input type="checkbox" checked={todayLine} onChange={(e) => setTodayLine(e.target.checked)} /> Today line (print)
       </label>

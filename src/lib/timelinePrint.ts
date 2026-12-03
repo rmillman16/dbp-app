@@ -34,7 +34,30 @@ export interface PrintOptions {
   // the original programme (or a revision) drawn under each bar, with the slippage shaded (22 Nov)
   todayLine?: boolean // the dashed today line (default on)
   heading?: string // in place of 'Construction programme' in the header, and on the title block (e.g. 'Client programme')
+  paper?: PaperSize // the sheet size to print on (default: the one last chosen, else A3); the pages are scaled to fill it
   compare?: { label: string; bars: Map<string, { start_date: string; finish_date: string; milestone: boolean }> }
+}
+
+// Paper sizes (landscape, mm). The pages are always laid out at A3 and then scaled (CSS zoom) to the chosen
+// sheet, so a bigger sheet is filled instead of leaving an A3-sized drawing in one corner (3 Dec).
+export const PAPER_SIZES = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], A0: [1189, 841] } as const
+export type PaperSize = keyof typeof PAPER_SIZES
+const PAPER_KEY = 'dbp.programme.paper'
+export function getPaper(): PaperSize {
+  try {
+    const v = localStorage.getItem(PAPER_KEY)
+    if (v && v in PAPER_SIZES) return v as PaperSize
+  } catch {
+    /* private window: use the default */
+  }
+  return 'A3'
+}
+export function setPaper(p: PaperSize) {
+  try {
+    localStorage.setItem(PAPER_KEY, p)
+  } catch {
+    /* ignore */
+  }
 }
 
 // Milestone diamonds at this fraction of the bar height (as in the interactive chart)
@@ -348,11 +371,25 @@ function buildPrintTable(ctx: PrintCtx, chunk: TLRenderItem[], taskPageMap: Task
 
 const sameName = (a: string | null | undefined, b: string | null | undefined) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
 
+/** a Key dates section at the top: every milestone again, in date order (a copy for the page only; the
+ *  programme is untouched). Not added when the programme already has one (the summary programmes do). */
+export function withKeyDates(state: TLState): TLState {
+  if (state.groups.some((g) => g.id === 'key-dates')) return state
+  const ms = state.tasks.filter((t) => t.milestone)
+  if (!ms.length) return state
+  const group = { id: 'key-dates', name: 'Key dates', collapsed: false }
+  const mirrors = ms
+    .map((t) => ({ ...t, id: 'key:' + t.id, predecessors: [], groupId: group.id, critical: false }))
+    .sort((x, y) => x.start.localeCompare(y.start) || x.name.localeCompare(y.name))
+  return { ...state, groups: [group, ...state.groups], tasks: [...mirrors, ...state.tasks] }
+}
+
 /** the print-root's contents: the repeating page header and every A3 page (pure; no DOM) */
-export function buildPrintPagesHtml(state: TLState, opts: PrintOptions): string {
+export function buildPrintPagesHtml(state0: TLState, opts: PrintOptions): string {
+  const state = withKeyDates(state0)
   const now = opts.now ?? new Date()
   const contractor = (opts.contractor || '').trim()
-  const criticalSet = opts.critical ?? computeCriticalPath(state)
+  const criticalSet = opts.critical ?? computeCriticalPath(state0)
   const taskVisible = (t: TLTask) => (!contractor || sameName(t.contractor, contractor)) && (!opts.criticalOnly || criticalSet.has(t.id))
   const filtering = !!contractor || !!opts.criticalOnly
   const visible = state.tasks.filter(taskVisible)
@@ -499,9 +536,13 @@ export function teardownPrintPages() {
  *  been opened (after the logos have loaded, so they appear on the sheets). */
 export async function printProgramme(state: TLState, opts: PrintOptions): Promise<void> {
   teardownPrintPages()
+  const [pw, ph] = PAPER_SIZES[opts.paper ?? getPaper()]
   const style = document.createElement('style')
   style.id = PRINT_ROOT_ID + '-style'
-  style.textContent = PRINT_CSS
+  // the later @page rule overrides the A3 default; zoom scales the A3 layout up (or down) to the sheet
+  style.textContent = `${PRINT_CSS}
+@page{size:${pw}mm ${ph}mm;margin:0}
+@media print{${R} .print-header,${R} .tl-print-pages{zoom:${(pw / PP.pageWmm).toFixed(5)}}}`
   const root = document.createElement('div')
   root.id = PRINT_ROOT_ID
   root.innerHTML = buildPrintPagesHtml(state, opts)

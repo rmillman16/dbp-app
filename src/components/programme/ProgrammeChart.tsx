@@ -45,7 +45,12 @@ const fmtShort = (iso: string) => utc(iso).toLocaleDateString('en-GB', { day: 'n
 const fmtUKShort = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`
 const dd = (iso: string) => iso.slice(8, 10)
 
-type Item = { kind: 'section'; name: string; tasks: ProgrammeTask[]; collapsed: boolean } | { kind: 'task'; t: ProgrammeTask }
+// 'keyhead' and 'key' are the Key dates section at the top: a live mirror of every milestone (nothing is stored twice)
+type Item =
+  | { kind: 'section'; name: string; tasks: ProgrammeTask[]; collapsed: boolean }
+  | { kind: 'task'; t: ProgrammeTask }
+  | { kind: 'keyhead'; count: number; collapsed: boolean }
+  | { kind: 'key'; t: ProgrammeTask }
 
 // the rows shown (getRenderList): tasks with no section first, then each section's heading and tasks;
 // a contractor filter shows only that contractor's tasks (and only the sections they're in)
@@ -80,6 +85,7 @@ export default function ProgrammeChart({
   onRenameSection,
   onDuplicateSection,
   onDeleteSection,
+  onDeleteKeyDate,
   onAddFirst,
   compare,
   slipBase,
@@ -102,6 +108,7 @@ export default function ProgrammeChart({
   onRenameSection: (name: string) => void
   onDuplicateSection: (name: string) => void
   onDeleteSection: (name: string) => void
+  onDeleteKeyDate: (code: string) => void // asks, then deletes the milestone from the programme itself
   onAddFirst: () => void
   compare?: Comparison | null // the original programme (or a revision) drawn under the bars
   slipBase?: Comparison | null // the original programme, for the Slip column when nothing's overlaid
@@ -109,8 +116,22 @@ export default function ProgrammeChart({
   const sd = w.programme.shutdowns ?? []
   const cal = calendar(w.programme)
   const today = new Date().toISOString().slice(0, 10)
-  const items = useMemo(() => renderList(w, contractor), [w, contractor])
-  const visibleTasks = items.flatMap((i) => (i.kind === 'task' ? [i.t] : i.tasks))
+  const mainItems = useMemo(() => renderList(w, contractor), [w, contractor])
+  const [keyOpen, setKeyOpen] = useState(true)
+  // Key dates: every milestone again at the top, in date order
+  const keyTasks = useMemo(
+    () => w.tasks.filter((t) => t.milestone && (!contractor || sameName(t.contractor, contractor))).sort((a, b) => a.start_date.localeCompare(b.start_date) || a.code.localeCompare(b.code)),
+    [w.tasks, contractor],
+  )
+  const items = useMemo<Item[]>(
+    () =>
+      keyTasks.length
+        ? [{ kind: 'keyhead', count: keyTasks.length, collapsed: !keyOpen }, ...(keyOpen ? keyTasks.map((t) => ({ kind: 'key' as const, t })) : []), ...mainItems]
+        : mainItems,
+    [keyTasks, keyOpen, mainItems],
+  )
+  const keyRows = items.length - mainItems.length // rows taken by Key dates: nothing can be dropped among them
+  const visibleTasks = items.flatMap((i) => (i.kind === 'task' ? [i.t] : i.kind === 'section' ? i.tasks : []))
   const widths = compact ? [140, 0, 0, 0, 36, 0, 0, 0] : colWidths
   const left = widths.reduce((a, b) => a + b, 0)
   const dayW = DAY_W[zoom]
@@ -209,7 +230,7 @@ export default function ProgrammeChart({
   const [rowDrag, setRowDrag] = useState<{ kind: 'task' | 'section'; key: string; y0: number; moved: boolean; target: number | null } | null>(null)
   const rowAt = (clientY: number) => {
     const top = inner.current?.getBoundingClientRect().top ?? 0
-    return Math.max(0, Math.min(items.length, Math.round((clientY - top - HEAD) / ROW)))
+    return Math.max(keyRows, Math.min(items.length, Math.round((clientY - top - HEAD) / ROW)))
   }
   const startRowDrag = (e: React.PointerEvent, kind: 'task' | 'section', key: string, grip: boolean) => {
     if ((e.target as Element).closest('button, input, select, a, .td-editable')) return
@@ -237,7 +258,7 @@ export default function ProgrammeChart({
       return
     }
     const before = target === null || target >= items.length ? null : items[target]
-    if (kind === 'task') onApply(moveTaskRow(w, key, !before ? null : before.kind === 'section' ? { section: before.name } : { code: before.t.code }), 'move a task')
+    if (kind === 'task') onApply(moveTaskRow(w, key, !before ? null : before.kind === 'section' ? { section: before.name } : before.kind === 'task' ? { code: before.t.code } : null), 'move a task')
     else onApply(moveSectionTo(w, key, before && before.kind === 'section' ? before.name : null), 'move a section')
   }
 
@@ -496,6 +517,25 @@ export default function ProgrammeChart({
               </div>
             )
           }
+          if (it.kind === 'keyhead') {
+            return (
+              <div key="keyhead" className="tl-row tl-group" style={{ top, width }}>
+                <div className="tl-cells tl-group-cell" style={{ width: left }}>
+                  <button className="tl-icon" title={it.collapsed ? 'Show the key dates' : 'Hide the key dates'} onClick={() => setKeyOpen(!keyOpen)}>
+                    {it.collapsed ? '▸' : '▾'}
+                  </button>
+                  <span className="tl-group-name" style={{ cursor: 'default' }} title="Every milestone, mirrored from the programme below">
+                    Key dates
+                  </span>
+                  {!compact && <span className="tl-group-summary">{it.count} milestone{it.count === 1 ? '' : 's'}, mirrored from the programme</span>}
+                </div>
+                <div className="tl-band" style={{ left, width: chartW }}>
+                  <span>Key dates</span>
+                </div>
+              </div>
+            )
+          }
+          const isKey = it.kind === 'key'
           const t = shown(it.t)
           const isCrit = critical.has(t.code)
           const color = tradeColorOf(w, t.trade)
@@ -512,11 +552,13 @@ export default function ProgrammeChart({
           const labelInside = !t.milestone && bw > t.name.length * 6 + 16
           return (
             <div
-              key={t.code}
-              className={`tl-row ${selected === t.code ? 'selected' : ''} ${isCrit ? 'critical-path' : ''} ${linkFrom === t.code ? 'link-source' : ''} ${rowDrag?.key === t.code ? 'row-dragging' : ''}`}
+              key={isKey ? `key:${t.code}` : t.code}
+              className={`tl-row ${isKey ? 'tl-keyrow' : ''} ${selected === t.code ? 'selected' : ''} ${isCrit ? 'critical-path' : ''} ${linkFrom === t.code ? 'link-source' : ''} ${rowDrag?.key === t.code ? 'row-dragging' : ''}`}
               style={{ top, width }}
             >
-              <div className="tl-cells" style={{ width: left, gridTemplateColumns: grid }} onPointerDown={(e) => startRowDrag(e, 'task', t.code, false)}>
+              <div className="tl-cells" style={{ width: left, gridTemplateColumns: grid }} onPointerDown={isKey ? undefined : (e) => startRowDrag(e, 'task', t.code, false)}
+                onClick={isKey ? (e) => !(e.target as Element).closest('button, input') && (linking ? onLink(t.code) : onOpen(t.code)) : undefined}
+              >
                 <div className="td-name" title={t.name}>
                   {t.milestone && <span className="ms-flag">◆</span>}
                   {t.name}
@@ -531,8 +573,8 @@ export default function ProgrammeChart({
                   </div>
                 )}
                 {widths[2] > 0 && (
-                  <div className="td-editable" title="Click to edit" onClick={() => setCell({ code: t.code, field: 'start', value: fmtUKShort(it.t.start_date) })}>
-                    {cell?.code === t.code && cell.field === 'start' ? (
+                  <div className={isKey ? '' : 'td-editable'} title={isKey ? '' : 'Click to edit'} onClick={isKey ? undefined : () => setCell({ code: t.code, field: 'start', value: fmtUKShort(it.t.start_date) })}>
+                    {!isKey && cell?.code === t.code && cell.field === 'start' ? (
                       <input
                         className="inline-edit"
                         autoFocus
@@ -554,7 +596,7 @@ export default function ProgrammeChart({
                     title={t.milestone ? '' : 'Click to edit'}
                     onClick={() => !t.milestone && setCell({ code: t.code, field: 'days', value: String(len) })}
                   >
-                    {cell?.code === t.code && cell.field === 'days' ? (
+                    {!isKey && cell?.code === t.code && cell.field === 'days' ? (
                       <input
                         className="inline-edit num"
                         type="number"
@@ -610,9 +652,15 @@ export default function ProgrammeChart({
                 )}
                 {widths[7] > 0 && (
                   <div className="tl-actions">
-                    <span className="tl-grip" title="Drag to reorder" onPointerDown={(e) => (e.stopPropagation(), startRowDrag(e, 'task', t.code, true))}>
-                      ⋮⋮
-                    </span>
+                    {isKey ? (
+                      <button className="tl-icon" title="Delete this milestone from the programme" onClick={() => onDeleteKeyDate(t.code)}>
+                        ✕
+                      </button>
+                    ) : (
+                      <span className="tl-grip" title="Drag to reorder" onPointerDown={(e) => (e.stopPropagation(), startRowDrag(e, 'task', t.code, true))}>
+                        ⋮⋮
+                      </span>
+                    )}
                   </div>
                 )}
               </div>

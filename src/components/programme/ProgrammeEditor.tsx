@@ -71,7 +71,7 @@ import { loadCompanies } from '../../lib/subcontracts'
 import GenerateProgramme from '../GenerateProgramme'
 import type { Job } from '../../lib/types'
 import ProgrammeChart, { DEFAULT_COL_WIDTHS, type Zoom } from './ProgrammeChart'
-import IssueMenu from './ProgrammeIssue'
+import IssueMenu, { PaperPicker } from './ProgrammeIssue'
 import { useAccess } from '../../lib/access'
 import { supabase } from '../../lib/supabase'
 import { summaryProgrammePdf } from '../../lib/programmeSummaryPdf'
@@ -555,7 +555,8 @@ export default function ProgrammeEditor({
             <Icon name="print" />
           </button>
           <Popover open={pop === 'print'} onClose={() => setPop(null)} width={250}>
-            <div className="tl-legend-title">Print / PDF (A3 landscape)</div>
+            <div className="tl-legend-title">Print / PDF (landscape)</div>
+            <PaperPicker />
             <label className="tl-legend-item">
               <input type="checkbox" checked={printToday} onChange={(e) => setPrintToday(e.target.checked)} /> Today line
             </label>
@@ -940,6 +941,12 @@ export default function ProgrammeEditor({
           const n = w.tasks.filter((t) => t.section === name).length
           if (n) return setDialog({ kind: 'del', section: name })
           if (confirm(`Delete the empty section "${name}"?`)) apply(deleteSection(w, name, 'header'), `delete section "${name}"`)
+        }}
+        onDeleteKeyDate={(code) => {
+          const t = findTask(w, code)
+          if (t && confirm(`"${t.name}" is mirrored from the programme, so deleting it here deletes the milestone from the main programme too.
+
+Delete it from the main programme?`)) apply(deleteTask(w, code), `delete ${t.name}`)
         }}
         onAddFirst={() => setModal({ task: draftTask(w), isNew: true })}
         compare={compare}
