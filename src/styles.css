@@ -87,6 +87,9 @@ a { color: var(--blue); }
 /* bell + drop-down */
 .icon-button { border: none; background: none; padding: 8px; border-radius: 8px; }
 .icon-button:hover { background: var(--bg); }
+.icon-button:disabled { opacity: .6; }
+@keyframes dbp-spin { to { transform: rotate(360deg); } }
+.icon-button .spin { animation: dbp-spin .8s linear infinite; }
 .bell-wrap { position: relative; }
 .bell-drop {
   position: absolute; right: 0; top: calc(100% + 6px); width: 380px; max-height: 70vh; overflow-y: auto;

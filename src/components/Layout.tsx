@@ -5,6 +5,7 @@ import { NotificationsProvider } from '../lib/notifications'
 import { clearOfflineCopy, useOnline } from '../lib/offline'
 import { useIsAdmin } from '../lib/admin'
 import Bell from './Bell'
+import RefreshButton from './RefreshButton'
 import { useAccess, type Section } from '../lib/access'
 import { PageErrorBoundary } from './NoAccess'
 import { trackPage } from '../lib/usage'
@@ -103,6 +104,7 @@ export default function Layout({ email, children }: { email: string; children: R
           <img src="/dbp-logo.svg" alt="du Boulay Projects" />
         </NavLink>
         <span className="mobile-title">{pageTitle(pathname)}</span>
+        <RefreshButton />
         <Bell />
         <button className="icon-button burger" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu" aria-expanded={menuOpen}>
           <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden>
@@ -147,7 +149,10 @@ export default function Layout({ email, children }: { email: string; children: R
         <div className="main-col">
           <header className="topbar">
             <div>{offlinePill}</div>
-            <Bell />
+            <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+              <RefreshButton />
+              <Bell />
+            </div>
           </header>
           <main className="page">
             <PageErrorBoundary resetKey={pathname}>{children}</PageErrorBoundary>
