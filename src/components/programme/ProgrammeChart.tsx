@@ -473,7 +473,7 @@ export default function ProgrammeChart({
           if (it.kind === 'section') {
             const idx = sectionIndex(it.name)
             return (
-              <div key={`sec:${it.name}`} className={`tl-row tl-group ${rowDrag?.key === it.name ? 'row-dragging' : ''}`} style={{ top, width }}>
+              <div key={`sec:${i}:${it.name}`} className={`tl-row tl-group ${rowDrag?.key === it.name ? 'row-dragging' : ''}`} style={{ top, width }}>
                 <div className="tl-cells tl-group-cell" style={{ width: left }} onPointerDown={(e) => startRowDrag(e, 'section', it.name, false)}>
                   <button className="tl-icon" title={it.collapsed ? 'Expand section' : 'Collapse section'} onClick={() => onApply(toggleCollapse(w, it.name))}>
                     {it.collapsed ? '▸' : '▾'}
@@ -573,7 +573,7 @@ export default function ProgrammeChart({
           const labelInside = !t.milestone && bw > t.name.length * 6 + 16
           return (
             <div
-              key={isKey ? `key:${t.code}` : t.code}
+              key={`${isKey ? "key" : "t"}:${i}:${t.code}`}
               className={`tl-row ${isKey ? 'tl-keyrow' : ''} ${selected === t.code ? 'selected' : ''} ${isCrit ? 'critical-path' : ''} ${linkFrom === t.code ? 'link-source' : ''} ${rowDrag?.key === t.code ? 'row-dragging' : ''}`}
               style={{ top, width }}
             >

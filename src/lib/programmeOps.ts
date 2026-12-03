@@ -49,6 +49,12 @@ export function normalize(w: Working): Working {
   const ungrouped = w.tasks.filter((t) => t.section == null)
   w.tasks = [...ungrouped, ...sections.flatMap((s) => w.tasks.filter((t) => t.section === s.name))]
   w.tasks.forEach((t, i) => (t.sort = i))
+  // two tasks must never share a code (the chart, the links and the edits all go by code): a later one is renumbered
+  const seenCodes = new Set<string>()
+  for (const t of w.tasks) {
+    if (seenCodes.has(t.code)) t.code = nextCode([...w.tasks, ...[...seenCodes].map((code) => ({ code }))])
+    seenCodes.add(t.code)
+  }
   const trades = [...(p.trades ?? [])]
   for (const t of w.tasks)
     if (t.trade && !trades.some((x) => x.name === t.trade)) trades.push({ name: t.trade, color: BRAND_TRADE_PALETTE[trades.length % BRAND_TRADE_PALETTE.length] })
@@ -737,9 +743,12 @@ export function removeDuplicates(w0: Working) {
   const dups = findDuplicates(w0)
   if (!dups.length) return { w: w0, removed: 0 }
   const w = clone(w0)
-  const keep = new Map<string, string>() // removed code → the code that stays
-  for (const g of dups) for (const t of g.slice(1)) keep.set(t.code, g[0].code)
-  w.tasks = w.tasks.filter((t) => !keep.has(t.code))
+  const gone = new Set<string>() // ids of the extra copies
+  const keep = new Map<string, string>() // removed code → the code that stays (when that code isn't shared with a task that stays)
+  for (const g of dups) for (const t of g.slice(1)) gone.add(String(t.id))
+  const stays = new Set(w.tasks.filter((t) => !gone.has(String(t.id))).map((t) => t.code))
+  for (const g of dups) for (const t of g.slice(1)) if (!stays.has(t.code)) keep.set(t.code, g[0].code)
+  w.tasks = w.tasks.filter((t) => !gone.has(String(t.id)))
   for (const t of w.tasks) {
     const seen = new Set<string>()
     t.predecessors = (t.predecessors ?? [])
@@ -751,5 +760,5 @@ export function removeDuplicates(w0: Working) {
         return true
       })
   }
-  return { w: normalize(w), removed: keep.size }
+  return { w: normalize(w), removed: gone.size }
 }
