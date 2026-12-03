@@ -331,3 +331,5 @@ label.tl-menu-item { display: block; margin: 0; font-weight: 400; }
 .tl-issue-shorten + .tl-issue-sub { margin-left: 0; color: var(--tl-navy); font-weight: 600; }
 .tl-issue-actions { display: flex; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--tl-border-light); flex-wrap: wrap; }
 .tl-group .inline-edit { flex: 1; min-width: 80px; margin: 0 8px 0 4px; color: #1f1246; }
+.tl-print-sections summary { cursor: pointer; padding: 4px 0; font-size: 13px; }
+.tl-print-section-list { max-height: 220px; overflow-y: auto; border: 1px solid var(--tl-border); border-radius: 6px; padding: 4px 8px; margin-top: 4px; }

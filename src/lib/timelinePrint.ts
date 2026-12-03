@@ -34,6 +34,7 @@ export interface PrintOptions {
   // the original programme (or a revision) drawn under each bar, with the slippage shaded (22 Nov)
   todayLine?: boolean // the dashed today line (default on)
   heading?: string // in place of 'Construction programme' in the header, and on the title block (e.g. 'Client programme')
+  sections?: string[] // print only these sections (by name); tasks with no section always print. Default: all
   paper?: PaperSize // the sheet size to print on (default: the one last chosen, else A3); the pages are scaled to fill it
   compare?: { label: string; bars: Map<string, { start_date: string; finish_date: string; milestone: boolean }> }
 }
@@ -371,6 +372,13 @@ function buildPrintTable(ctx: PrintCtx, chunk: TLRenderItem[], taskPageMap: Task
 
 const sameName = (a: string | null | undefined, b: string | null | undefined) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
 
+/** just the chosen sections (by name) and the tasks in them; tasks with no section stay */
+export function onlySections(state: TLState, names: string[] | undefined): TLState {
+  if (!names) return state
+  const keep = new Set(state.groups.filter((g) => names.includes(g.name)).map((g) => g.id))
+  return { ...state, groups: state.groups.filter((g) => keep.has(g.id)), tasks: state.tasks.filter((t) => !t.groupId || keep.has(t.groupId)) }
+}
+
 /** a Key dates section at the top: every milestone again, in date order (a copy for the page only; the
  *  programme is untouched). Not added when the programme already has one (the summary programmes do). */
 export function withKeyDates(state: TLState): TLState {
@@ -386,7 +394,7 @@ export function withKeyDates(state: TLState): TLState {
 
 /** the print-root's contents: the repeating page header and every A3 page (pure; no DOM) */
 export function buildPrintPagesHtml(state0: TLState, opts: PrintOptions): string {
-  const state = withKeyDates(state0)
+  const state = withKeyDates(onlySections(state0, opts.sections))
   const now = opts.now ?? new Date()
   const contractor = (opts.contractor || '').trim()
   const criticalSet = opts.critical ?? computeCriticalPath(state0)

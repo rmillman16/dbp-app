@@ -115,6 +115,39 @@ type Dialog =
   | { kind: 'sow' }
   | null
 
+// Print sections: "Select all" (the default) and a drop-down with a tick for each section, to leave some out
+function PrintSections({ names, off, setOff }: { names: string[]; off: string[]; setOff: (v: string[]) => void }) {
+  const on = names.filter((n) => !off.includes(n)).length
+  return (
+    <div className="tl-print-sections">
+      <div className="tl-legend-title">Print sections</div>
+      <label className="tl-legend-item">
+        <input
+          type="checkbox"
+          checked={on === names.length}
+          ref={(el) => {
+            if (el) el.indeterminate = on > 0 && on < names.length
+          }}
+          onChange={(e) => setOff(e.target.checked ? [] : [...names])}
+        />{' '}
+        Select all
+      </label>
+      <details>
+        <summary>
+          Sections ({on} of {names.length})
+        </summary>
+        <div className="tl-print-section-list">
+          {names.map((n) => (
+            <label key={n} className="tl-legend-item">
+              <input type="checkbox" checked={!off.includes(n)} onChange={(e) => setOff(e.target.checked ? off.filter((x) => x !== n) : [...off, n])} /> {n}
+            </label>
+          ))}
+        </div>
+      </details>
+    </div>
+  )
+}
+
 export default function ProgrammeEditor({
   owner,
   ownerName,
@@ -302,6 +335,7 @@ export default function ProgrammeEditor({
     return () => document.body.classList.remove('no-scroll')
   }, [full])
   const toggleFull = () => setFull((f) => !f)
+  const [printOff, setPrintOff] = useState<string[]>([]) // sections unticked for the print (all are ticked unless you untick them)
   const [printToday, setPrintToday] = useState(true) // the today line on the print (on unless unticked)
 
   // the original programme's dates, for the Slip column (replaces Timeline's per-task baseline)
@@ -381,12 +415,15 @@ export default function ProgrammeEditor({
   const compareLabel = (no: number) => `${revName(no)}${no === programme.contract_rev ? ' (original programme)' : ''}`
   const doPrint = () => {
     if (!w.tasks.length) return alert('Add some tasks before printing.')
+    const names = (w.programme.sections ?? []).map((s) => s.name)
+    if (names.length && names.every((n) => printOff.includes(n))) return alert('Tick at least one section to print.')
     printProgramme(tl(), {
       logoUrl: '/dbp-logo.png',
       contractor: contractor || null,
       criticalOnly: critOnly,
       critical,
       todayLine: printToday,
+      sections: (programme.sections ?? []).map((s) => s.name).filter((n) => !printOff.includes(n)),
       revision: lastRev ? revName(lastRev.rev_no) : undefined,
       compare: compare ? { label: compareLabel(compare.rev_no), bars: compare.bars } : undefined,
     }).catch((e) => setError((e as Error).message))
@@ -556,6 +593,9 @@ export default function ProgrammeEditor({
           <Popover open={pop === 'print'} onClose={() => setPop(null)} width={250}>
             <div className="tl-legend-title">Print / PDF (landscape)</div>
             <PaperPicker />
+            {(w.programme.sections ?? []).length > 0 && (
+              <PrintSections names={(w.programme.sections ?? []).map((s) => s.name)} off={printOff} setOff={setPrintOff} />
+            )}
             <label className="tl-legend-item">
               <input type="checkbox" checked={printToday} onChange={(e) => setPrintToday(e.target.checked)} /> Today line
             </label>
