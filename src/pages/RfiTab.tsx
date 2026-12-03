@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import AttachPicker from '../components/AttachPicker'
 import { useNavigate } from 'react-router-dom'
 import { ukDate, todayIso } from '../lib/format'
 import { saveError } from '../lib/offline'
@@ -536,18 +537,7 @@ function CreateRfi({ ctx, onCancel, onCreated }: { ctx: ReturnType<typeof useRfi
         </label>
         <div className="rfi-field">
           <span className="label">Attachments</span>
-          <label className="file-button">
-            <input type="file" multiple onChange={(e) => (setFiles((l) => [...l, ...(e.target.files ?? [])]), (e.target.value = ''))} />
-            <span className="button">+ Add attachments</span>
-          </label>
-          {files.map((x, i) => (
-            <span key={i} className="var-file">
-              {x.name}{' '}
-              <button type="button" className="small-button" onClick={() => setFiles(files.filter((_, j) => j !== i))}>
-                ✕
-              </button>
-            </span>
-          ))}
+          <AttachPicker files={files} setFiles={setFiles} buttonLabel="+ Add attachments" />
         </div>
       </div>
       {error && <p className="error">{error}</p>}
@@ -647,18 +637,7 @@ function CreateTenderRfi({ onCancel, onSaved }: { onCancel: () => void; onSaved:
         </label>
         <div className="rfi-field">
           <span className="label">Attachments</span>
-          <label className="file-button">
-            <input type="file" multiple onChange={(e) => (setFiles((l) => [...l, ...(e.target.files ?? [])]), (e.target.value = ''))} />
-            <span className="button">+ Add attachments</span>
-          </label>
-          {files.map((x, i) => (
-            <span key={i} className="var-file">
-              {x.name}{' '}
-              <button type="button" className="small-button" onClick={() => setFiles(files.filter((_, j) => j !== i))}>
-                ✕
-              </button>
-            </span>
-          ))}
+          <AttachPicker files={files} setFiles={setFiles} buttonLabel="+ Add attachments" />
         </div>
       </div>
       {error && <p className="error">{error}</p>}

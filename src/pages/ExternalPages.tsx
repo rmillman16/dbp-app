@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import AttachPicker from '../components/AttachPicker'
 import HubBlock from '../components/HubBlock'
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { cleanHtml } from '../lib/richText'
@@ -564,18 +565,7 @@ function ItemView({ auth }: { auth: ExtAuth }) {
           </label>
           <div className="rfi-field">
             <span className="label">Files (optional)</span>
-            <label className="file-button">
-              <input type="file" multiple onChange={(e) => (setFiles((l) => [...l, ...(e.target.files ?? [])]), (e.target.value = ''))} />
-              <span className="button">+ Add files</span>
-            </label>
-            {files.map((x, i) => (
-              <span key={i} className="var-file">
-                {x.name}{' '}
-                <button type="button" className="small-button" onClick={() => setFiles(files.filter((_, j) => j !== i))}>
-                  ✕
-                </button>
-              </span>
-            ))}
+            <AttachPicker files={files} setFiles={setFiles} buttonLabel="+ Add files" />
             <span className="hint">Documents, drawings, pictures or zip files, up to 50 MB each.</span>
           </div>
           {error && <p className="error">{error}</p>}

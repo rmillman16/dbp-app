@@ -461,10 +461,7 @@ export default function ProgrammeEditor({
       setLinkMsg(`Linked ${first.name} → ${t.name} (${type}). ${t.name} is now selected: click the next task to chain on, or click it again to stop.`)
     }
   }
-  const promptRename = (name: string) => {
-    const to = prompt('Rename section:', name)?.trim()
-    if (to && to !== name) apply(renameSection(w, name, to), `rename section "${name}"`)
-  }
+  const doRename = (name: string, to: string) => apply(renameSection(w, name, to), `rename section "${name}"`)
   const onLogo = async (file: File) => {
     // scaled down so it stays small in the database (shown 36 px high on screen and print)
     const url = await new Promise<string>((res, rej) => {
@@ -932,7 +929,7 @@ export default function ProgrammeEditor({
         onApply={apply}
         onOpen={openTask}
         onLink={link}
-        onRenameSection={promptRename}
+        onRenameSection={doRename}
         onDuplicateSection={(name) => {
           if (!w.tasks.some((t) => t.section === name)) return alert('That section has no tasks to duplicate yet.')
           setDialog({ kind: 'dup', section: name })

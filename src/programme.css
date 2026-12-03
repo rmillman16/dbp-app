@@ -330,3 +330,4 @@ label.tl-menu-item { display: block; margin: 0; font-weight: 400; }
 .tl-issue-shorten input { width: 70px; padding: 5px 7px; font-size: 12px; }
 .tl-issue-shorten + .tl-issue-sub { margin-left: 0; color: var(--tl-navy); font-weight: 600; }
 .tl-issue-actions { display: flex; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--tl-border-light); flex-wrap: wrap; }
+.tl-group .inline-edit { flex: 1; min-width: 80px; margin: 0 8px 0 4px; color: #1f1246; }

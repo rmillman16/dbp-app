@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ukDate, todayIso } from '../lib/format'
 import { saveError } from '../lib/offline'
@@ -36,6 +36,10 @@ import ExternalAccess from '../components/ExternalAccess'
 import PeoplePicker from '../components/PeoplePicker'
 import SuggestInput from '../components/SuggestInput'
 import Loading from '../components/Loading'
+import AttachPicker from '../components/AttachPicker'
+import { supabase } from '../lib/supabase'
+
+const MarkupEditor = lazy(() => import('../components/MarkupEditor')) // loaded only when someone opens a drawing to mark up
 
 // Job › RFIs › one RFI: the question, who it's with, replies, files; DBP's RFI manager closes it.
 export default function RfiPage() {
@@ -150,11 +154,28 @@ export default function RfiPage() {
       navigate(`/jobs/${rfi.job_id}/variations/${v.id}`)
     })
   }
+  // mark up a file already attached: the marked-up copy is attached beside it (the original is never changed)
+  const [marking, setMarking] = useState<{ file: RfiFile; blob: Blob } | null>(null)
+  async function markUp(f: RfiFile) {
+    setError(null)
+    try {
+      const r = await supabase.storage.from('rfis').download(f.path)
+      if (r.error || !r.data) throw new Error()
+      setMarking({ file: f, blob: r.data })
+    } catch {
+      setError("Couldn't open that file for mark-up. Please try again.")
+    }
+  }
   const fileLink = (f: RfiFile) => (
     <span key={f.id} className="var-file">
       <button type="button" className="link-button small" onClick={() => openRfiFile(f.path).catch((e) => setError((e as Error).message))}>
         📎 {f.name}
       </button>
+      {!finished && /\.(pdf|png|jpe?g|gif|bmp)$/i.test(f.name) && (
+        <button type="button" className="small-button markup-open" onClick={() => markUp(f)} title="Draw lines, arrows, boxes and notes on this drawing">
+          ✏ Mark up
+        </button>
+      )}
       {!finished && (
         <button type="button" className="small-button" title="Remove" onClick={() => confirm(`Remove ${f.name}?`) && run(() => removeRfiFile(f))}>
           ✕
@@ -165,6 +186,20 @@ export default function RfiPage() {
 
   return (
     <div className="quote-editor rfi-page">
+      {marking && (
+        <Suspense fallback={<p className="muted">Loading the mark-up tool…</p>}>
+          <MarkupEditor
+            source={marking.blob}
+            name={marking.file.name}
+            onClose={() => setMarking(null)}
+            onSave={(list) => {
+              const f = marking.file
+              setMarking(null)
+              run(async () => void (await Promise.all(list.map((x) => addRfiFile(f.rfi_id, x, f.response_id)))), 'Marked-up copy attached.')
+            }}
+          />
+        </Suspense>
+      )}
       <div className="sub-bar">
         <div>
           <Link to={owner.base} className="link-button small">
@@ -426,18 +461,7 @@ export default function RfiPage() {
             </div>
             <RichTextEditor value={body} onChange={setBody} placeholder={kind === 'reply' ? 'Their answer (outside people will answer through their own link once that is switched on)…' : 'Write here…'} minHeight={90} />
             <div className="app-controls">
-              <label className="file-button">
-                <input type="file" multiple onChange={(e) => (setFiles((l) => [...l, ...(e.target.files ?? [])]), (e.target.value = ''))} />
-                <span className="button">+ Attach</span>
-              </label>
-              {files.map((x, i) => (
-                <span key={i} className="var-file">
-                  {x.name}{' '}
-                  <button type="button" className="small-button" onClick={() => setFiles(files.filter((_, j) => j !== i))}>
-                    ✕
-                  </button>
-                </span>
-              ))}
+              <AttachPicker files={files} setFiles={setFiles} buttonLabel="+ Attach" />
               <button className="primary" disabled={busy} onClick={reply}>
                 Add
               </button>

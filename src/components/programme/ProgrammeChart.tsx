@@ -105,7 +105,7 @@ export default function ProgrammeChart({
   onApply: (next: Working, undo?: string) => void
   onOpen: (code: string) => void
   onLink: (code: string) => void
-  onRenameSection: (name: string) => void
+  onRenameSection: (from: string, to: string) => void
   onDuplicateSection: (name: string) => void
   onDeleteSection: (name: string) => void
   onDeleteKeyDate: (code: string) => void // asks, then deletes the milestone from the programme itself
@@ -118,6 +118,14 @@ export default function ProgrammeChart({
   const today = new Date().toISOString().slice(0, 10)
   const mainItems = useMemo(() => renderList(w, contractor), [w, contractor])
   const [keyOpen, setKeyOpen] = useState(true)
+  const [renaming, setRenaming] = useState<{ name: string; value: string } | null>(null) // a section name being typed over, in place
+  const commitRename = () => {
+    if (!renaming) return
+    const to = renaming.value.trim()
+    const from = renaming.name
+    setRenaming(null)
+    if (to && to !== from) onRenameSection(from, to)
+  }
   // Key dates: every milestone again at the top, in date order
   const keyTasks = useMemo(
     () => w.tasks.filter((t) => t.milestone && (!contractor || sameName(t.contractor, contractor))).sort((a, b) => a.start_date.localeCompare(b.start_date) || a.code.localeCompare(b.code)),
@@ -470,9 +478,22 @@ export default function ProgrammeChart({
                   <button className="tl-icon" title={it.collapsed ? 'Expand section' : 'Collapse section'} onClick={() => onApply(toggleCollapse(w, it.name))}>
                     {it.collapsed ? '▸' : '▾'}
                   </button>
-                  <span className="tl-group-name" title="Click to rename" onClick={() => onRenameSection(it.name)}>
-                    {it.name}
-                  </span>
+                  {renaming?.name === it.name ? (
+                    <input
+                      className="inline-edit"
+                      autoFocus
+                      value={renaming.value}
+                      aria-label="Section name"
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => setRenaming({ ...renaming, value: e.target.value })}
+                      onKeyDown={(e) => (e.key === 'Enter' ? commitRename() : e.key === 'Escape' ? setRenaming(null) : undefined)}
+                      onBlur={commitRename}
+                    />
+                  ) : (
+                    <span className="tl-group-name" title="Click to rename" onClick={() => setRenaming({ name: it.name, value: it.name })}>
+                      {it.name}
+                    </span>
+                  )}
                   {!compact && <span className="tl-group-summary">{sectionSummary(it.tasks)}</span>}
                   {!compact && (
                     <>
