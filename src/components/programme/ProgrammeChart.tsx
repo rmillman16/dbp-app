@@ -233,7 +233,7 @@ export default function ProgrammeChart({
     return Math.max(keyRows, Math.min(items.length, Math.round((clientY - top - HEAD) / ROW)))
   }
   const startRowDrag = (e: React.PointerEvent, kind: 'task' | 'section', key: string, grip: boolean) => {
-    if ((e.target as Element).closest('button, input, select, a, .td-editable')) return
+    if ((e.target as Element).closest('button, input, select, a, .td-editable, .tl-group-name')) return
     if (e.pointerType !== 'mouse' && !grip) return // on a touch screen, rows move by their grip, so the list still scrolls
     e.preventDefault()
     capture(e)
