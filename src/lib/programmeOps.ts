@@ -723,3 +723,33 @@ export function copyForNewStart(
   }
 }
 export const isWorking = isWorkingDay
+
+// ---------- duplicates ----------
+// tasks with the same name, dates and kind are copies of one another: the first stays, the rest go. Links to a
+// removed copy are pointed at the one that stays, so the programme's logic and dates don't change.
+const dupKey = (t: ProgrammeTask) => [t.name.trim().toLowerCase(), t.start_date, t.finish_date, t.milestone ? 'm' : 't'].join('|')
+export function findDuplicates(w: Working) {
+  const groups = new Map<string, ProgrammeTask[]>()
+  for (const t of w.tasks) groups.set(dupKey(t), [...(groups.get(dupKey(t)) ?? []), t])
+  return [...groups.values()].filter((g) => g.length > 1)
+}
+export function removeDuplicates(w0: Working) {
+  const dups = findDuplicates(w0)
+  if (!dups.length) return { w: w0, removed: 0 }
+  const w = clone(w0)
+  const keep = new Map<string, string>() // removed code → the code that stays
+  for (const g of dups) for (const t of g.slice(1)) keep.set(t.code, g[0].code)
+  w.tasks = w.tasks.filter((t) => !keep.has(t.code))
+  for (const t of w.tasks) {
+    const seen = new Set<string>()
+    t.predecessors = (t.predecessors ?? [])
+      .map((l) => ({ ...l, code: keep.get(l.code) ?? l.code }))
+      .filter((l) => {
+        const k = `${l.code}|${l.type}`
+        if (l.code === t.code || seen.has(k)) return false
+        seen.add(k)
+        return true
+      })
+  }
+  return { w: normalize(w), removed: keep.size }
+}

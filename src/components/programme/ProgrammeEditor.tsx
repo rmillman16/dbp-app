@@ -38,6 +38,8 @@ import {
   copyForNewStart,
   deleteSection,
   deleteTask,
+  findDuplicates,
+  removeDuplicates,
   draftTask,
   duplicateSection,
   duplicateTask,
@@ -828,6 +830,22 @@ export default function ProgrammeEditor({
             </div>
           </Popover>
         </span>
+        <button
+          className="tl-btn"
+          title="Find tasks that appear twice (same name and dates) and remove the extra copies"
+          onClick={() => {
+            const groups = findDuplicates(w)
+            if (!groups.length) return flashToast('No duplicate tasks found.')
+            const extra = groups.reduce((n, g) => n + g.length - 1, 0)
+            const names = groups.slice(0, 10).map((g) => `• ${g[0].name} (×${g.length})`)
+            const more = groups.length > 10 ? ['…and more'] : []
+            const msg = [`${extra} duplicate task${extra === 1 ? '' : 's'} found (same name and dates):`, '', ...names, ...more, '', 'Keep the first of each and remove the extra copies? (Ctrl+Z undoes it.)']
+            if (confirm(msg.join(String.fromCharCode(10))))
+              apply(removeDuplicates(w).w, 'remove duplicate tasks')
+          }}
+        >
+          Duplicates
+        </button>
         <div className="tl-divider" />
         <div className="tl-seg" role="group" aria-label="Zoom">
           {(
